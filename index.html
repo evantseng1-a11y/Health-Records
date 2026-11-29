@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>每日健康紀錄 — 血壓、心跳與血糖追蹤</title>
+  <meta name="description" content="支援每天多筆紀錄血壓、心跳與血糖數值，提供每日統計、趨勢圖表，並可即時雙向同步至 Google Sheet。" />
+  <meta name="theme-color" content="#0F766E" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+          </svg>
+        </span>
+        <div class="brand-text">
+          <h1>每日健康紀錄</h1>
+          <p>血壓・心跳・血糖多筆追蹤與 Google Sheet 同步</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" id="openSyncModalBtn" class="sync-pill" aria-label="開啟 Google Sheet 同步設定">
+          <span class="sync-dot" aria-hidden="true"></span>
+          <span id="headerSyncText">Google Sheet：尚未連線</span>
+        </button>
+
+        <button type="button" id="quickSyncBtn" class="btn btn-secondary btn-sm hidden" title="立即與 Google Sheet 雙向同步">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+            <path d="M16 16h5v5" />
+          </svg>
+          立即同步
+        </button>
+
+        <a id="openSheetLink" class="btn btn-secondary btn-sm hidden" href="#" target="_blank" rel="noopener noreferrer" title="開啟 Google Sheet">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+            <polyline points="15 3 21 3 21 9" />
+            <line x1="10" y1="14" x2="21" y2="3" />
+          </svg>
+          開啟 Sheet
+        </a>
+
+        <button type="button" id="exportCsvBtn" class="btn btn-ghost btn-sm" title="匯出 CSV 檔案">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          匯出 CSV
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <div class="workspace-grid">
+      <!-- Left Column: Quick Entry Form -->
+      <section class="left-column" aria-label="新增健康紀錄">
+        <div class="card card-pad">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title" id="formTitle">新增今日紀錄</h2>
+              <p class="card-subtitle">同一天可不限次數紀錄多筆數值</p>
+            </div>
+            <button type="button" id="setNowBtn" class="btn btn-ghost btn-sm">套用現在時間</button>
+          </div>
+
+          <div class="segmented" role="tablist" aria-label="選擇紀錄類型">
+            <button type="button" id="modeBpBtn" class="segmented-btn active" role="tab" aria-selected="true" data-mode="bp">血壓・心跳</button>
+            <button type="button" id="modeGlucoseBtn" class="segmented-btn" role="tab" aria-selected="false" data-mode="glucose">血糖</button>
+            <button type="button" id="modeBothBtn" class="segmented-btn" role="tab" aria-selected="false" data-mode="both">同時紀錄</button>
+          </div>
+
+          <form id="recordForm" class="form-stack" novalidate>
+            <div id="editBanner" class="edit-banner hidden">
+              <span id="editBannerText">正在編輯既有紀錄</span>
+              <button type="button" id="cancelEditBtn" class="btn btn-ghost btn-sm">取消編輯</button>
+            </div>
+
+            <!-- Date & Time -->
+            <div class="field-row-2">
+              <div class="field">
+                <label for="recordDate">日期</label>
+                <input type="date" id="recordDate" class="input num" required />
+              </div>
+              <div class="field">
+                <label for="recordTime">時間</label>
+                <input type="time" id="recordTime" class="input num" required />
+              </div>
+            </div>
+
+            <!-- Quick Moment Preset Chips -->
+            <div>
+              <span class="chips-label">快速選擇時段</span>
+              <div class="chip-group" id="momentChips">
+                <button type="button" class="chip" data-period="起床" data-timing="空腹">起床空腹</button>
+                <button type="button" class="chip" data-period="早餐前" data-timing="餐前">早餐前</button>
+                <button type="button" class="chip" data-period="上午" data-timing="餐後2小時">早餐後2h</button>
+                <button type="button" class="chip" data-period="中午" data-timing="餐前">午餐前</button>
+                <button type="button" class="chip" data-period="下午" data-timing="餐後2小時">午餐後2h</button>
+                <button type="button" class="chip" data-period="晚上" data-timing="餐前">晚餐前</button>
+                <button type="button" class="chip" data-period="晚上" data-timing="餐後2小時">晚餐後2h</button>
+                <button type="button" class="chip" data-period="睡前" data-timing="睡前">睡前</button>
+              </div>
+            </div>
+
+            <!-- BP & Heart Rate Section -->
+            <div id="bpSection" class="form-section form-section-first">
+              <div class="form-section-head">
+                <span class="form-section-title">
+                  <span class="dot-indicator dot-bp" aria-hidden="true"></span>
+                  血壓與心跳
+                </span>
+              </div>
+
+              <div class="field-row-3">
+                <div class="field">
+                  <label for="systolicInput">收縮壓</label>
+                  <div class="metric-input-wrap">
+                    <input type="number" id="systolicInput" class="input metric-input" inputmode="numeric" min="50" max="280" placeholder="118" />
+                    <span class="metric-unit">mmHg</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="diastolicInput">舒張壓</label>
+                  <div class="metric-input-wrap">
+                    <input type="number" id="diastolicInput" class="input metric-input" inputmode="numeric" min="30" max="180" placeholder="76" />
+                    <span class="metric-unit">mmHg</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="heartRateInput">心跳</label>
+                  <div class="metric-input-wrap">
+                    <input type="number" id="heartRateInput" class="input metric-input" inputmode="numeric" min="30" max="220" placeholder="72" />
+                    <span class="metric-unit">bpm</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="field-row-2">
+                <div class="field">
+                  <label for="bpPeriodSelect">測量時段</label>
+                  <select id="bpPeriodSelect" class="select">
+                    <option value="起床">起床</option>
+                    <option value="早餐前">早餐前</option>
+                    <option value="上午">上午</option>
+                    <option value="中午">中午</option>
+                    <option value="下午">下午</option>
+                    <option value="晚上">晚上</option>
+                    <option value="睡前">睡前</option>
+                    <option value="其他">其他</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="bpArmSelect">測量手臂</label>
+                  <select id="bpArmSelect" class="select">
+                    <option value="左手">左手</option>
+                    <option value="右手">右手</option>
+                    <option value="未指定">未指定</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="bpLiveFeedback" class="live-feedback hidden" aria-live="polite"></div>
+            </div>
+
+            <!-- Blood Glucose Section -->
+            <div id="glucoseSection" class="form-section hidden">
+              <div class="form-section-head">
+                <span class="form-section-title">
+                  <span class="dot-indicator dot-glucose" aria-hidden="true"></span>
+                  血糖數值
+                </span>
+                <button type="button" id="glucoseUnitToggle" class="unit-toggle" title="切換 mg/dL 與 mmol/L">單位：mg/dL</button>
+              </div>
+
+              <div class="field-row-2">
+                <div class="field">
+                  <label for="glucoseInput">
+                    <span>血糖值</span>
+                    <span id="glucoseConvertedHint" class="label-hint num"></span>
+                  </label>
+                  <div class="metric-input-wrap">
+                    <input type="number" id="glucoseInput" class="input metric-input" inputmode="decimal" step="0.1" min="20" max="600" placeholder="95" />
+                    <span class="metric-unit" id="glucoseUnitLabel">mg/dL</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="glucoseTimingSelect">測量時機</label>
+                  <select id="glucoseTimingSelect" class="select">
+                    <option value="空腹">空腹</option>
+                    <option value="餐前">餐前</option>
+                    <option value="餐後2小時">餐後2小時</option>
+                    <option value="睡前">睡前</option>
+                    <option value="隨機">隨機</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="glucoseLiveFeedback" class="live-feedback hidden" aria-live="polite"></div>
+            </div>
+
+            <!-- Note -->
+            <div class="field">
+              <label for="noteInput">備註 <span class="label-hint">選填（飲食、用藥、運動、狀態）</span></label>
+              <textarea id="noteInput" class="textarea" rows="2" placeholder="例如：服藥前靜坐5分鐘、早餐全麥吐司與無糖豆漿"></textarea>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" id="submitRecordBtn" class="btn btn-primary btn-lg btn-block">儲存並更新至 Google Sheet</button>
+            </div>
+            <p class="form-helper" id="submitHelperText">本機即時保存，連線 Google Sheet 後自動同步</p>
+          </form>
+        </div>
+      </section>
+
+      <!-- Right Column: Today's Summary, Trend Charts & Daily Multi-Entry Journal -->
+      <div class="right-column">
+        <!-- Today Snapshot Strip -->
+        <section class="card summary-strip" aria-label="今日健康摘要">
+          <div class="summary-cell">
+            <span class="summary-label">今日紀錄筆數</span>
+            <div class="summary-value num" id="todayCountValue">0<span class="summary-unit">筆</span></div>
+            <span class="summary-meta" id="todayCountMeta">血壓 0 筆 · 血糖 0 筆</span>
+          </div>
+          <div class="summary-cell">
+            <span class="summary-label">今日平均血壓 / 心跳</span>
+            <div class="summary-value num" id="todayBpValue">—</div>
+            <span class="summary-meta" id="todayBpMeta">尚無今日血壓紀錄</span>
+          </div>
+          <div class="summary-cell">
+            <span class="summary-label">今日平均血糖</span>
+            <div class="summary-value num" id="todayGlucoseValue">—</div>
+            <span class="summary-meta" id="todayGlucoseMeta">尚無今日血糖紀錄</span>
+          </div>
+        </section>
+
+        <!-- Trend Chart Card -->
+        <section class="card card-pad" aria-label="健康趨勢圖表">
+          <div class="chart-toolbar">
+            <div class="pill-tabs" role="tablist" aria-label="圖表類型">
+              <button type="button" id="chartTabBp" class="pill-tab active" data-chart="bp">血壓與心跳趨勢</button>
+              <button type="button" id="chartTabGlucose" class="pill-tab" data-chart="glucose">血糖趨勢</button>
+            </div>
+
+            <div class="pill-tabs" role="group" aria-label="時間區間">
+              <button type="button" class="pill-tab range-btn active" data-range="7">近 7 天</button>
+              <button type="button" class="pill-tab range-btn" data-range="14">14 天</button>
+              <button type="button" class="pill-tab range-btn" data-range="30">30 天</button>
+              <button type="button" class="pill-tab range-btn" data-range="all">全部</button>
+            </div>
+          </div>
+
+          <div class="chart-legend" id="chartLegend"></div>
+
+          <div class="chart-container" id="chartContainer">
+            <div class="chart-tooltip" id="chartTooltip"></div>
+            <div id="chartRenderArea"></div>
+          </div>
+        </section>
+
+        <!-- Daily Chronological Multi-Entry Timeline -->
+        <section class="card card-pad" aria-label="每日歷史紀錄">
+          <div class="timeline-controls">
+            <div>
+              <h2 class="card-title">每日紀錄日誌</h2>
+              <p class="card-subtitle" id="timelineSubtitle">依日期彙整，支援每日多筆明細檢視與修改</p>
+            </div>
+
+            <div class="timeline-filters">
+              <div class="pill-tabs" role="tablist" aria-label="篩選紀錄類型">
+                <button type="button" class="pill-tab filter-btn active" data-filter="all">全部</button>
+                <button type="button" class="pill-tab filter-btn" data-filter="bp">血壓心跳</button>
+                <button type="button" class="pill-tab filter-btn" data-filter="glucose">血糖</button>
+              </div>
+              <input type="date" id="filterDateInput" class="input date-filter-input num" aria-label="篩選特定日期" title="篩選特定日期" />
+              <button type="button" id="clearDateFilterBtn" class="btn btn-ghost btn-sm hidden">清除日期</button>
+            </div>
+          </div>
+
+          <div id="timelineContainer"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <span>※ 血壓與血糖分級標示僅供居家自我追蹤參考，不可取代專業醫療診斷；如有異常請諮詢醫師。</span>
+    <span>資料僅存於您的瀏覽器本機與您指定的 Google Sheet</span>
+  </footer>
+
+  <!-- Google Sheet Sync & Setup Modal -->
+  <div id="syncModalBackdrop" class="modal-backdrop" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="syncModalTitle">Google Sheet 同步設定</h2>
+        <button type="button" id="closeSyncModalBtn" class="icon-btn" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div class="form-stack">
+          <div class="field">
+            <label for="appsScriptUrlInput">
+              <span>Google Apps Script 網頁應用程式網址</span>
+              <span class="label-hint">必填，結尾為 /exec</span>
+            </label>
+            <input type="url" id="appsScriptUrlInput" class="input" placeholder="https://script.google.com/macros/s/AKfycb.../exec" />
+          </div>
+
+          <div class="field">
+            <label for="sheetUrlInput">
+              <span>Google Sheet 試算表網址</span>
+              <span class="label-hint">選填，方便在頁首一鍵開啟</span>
+            </label>
+            <input type="url" id="sheetUrlInput" class="input" placeholder="https://docs.google.com/spreadsheets/d/.../edit" />
+          </div>
+
+          <div class="field">
+            <label for="apiTokenInput">
+              <span>同步保護金鑰（API_TOKEN）</span>
+              <span class="label-hint">選填，與 Code.gs 內設定一致</span>
+            </label>
+            <input type="password" id="apiTokenInput" class="input" placeholder="若未設定請留空" autocomplete="off" />
+          </div>
+
+          <div id="connectionStatusBox" class="connection-status-msg hidden"></div>
+
+          <div class="modal-btn-row">
+            <button type="button" id="saveAndTestSyncBtn" class="btn btn-primary">儲存並測試連線</button>
+            <button type="button" id="fullSyncNowBtn" class="btn btn-secondary">立即雙向同步（上傳＋讀取）</button>
+            <button type="button" id="copyConfigLinkBtn" class="btn btn-secondary">複製手機快速匯入連結</button>
+          </div>
+        </div>
+
+        <div class="setup-box">
+          <strong>3 步驟完成 Google Sheet 串接（約 1 分鐘）：</strong>
+          <ol>
+            <li>開啟您的「血壓心跳與血糖健康紀錄」Google Sheet，點選上方選單 <strong>擴充功能 → Apps Script</strong>。</li>
+            <li>清空編輯器內容，點擊下方「複製 Code.gs」並貼上，按 <strong>Ctrl+S / Cmd+S</strong> 儲存。</li>
+            <li>點選右上角 <strong>部署 → 新增部署作業</strong>，類型選 <strong>網頁應用程式</strong>，執行身分選「我」，誰可以存取選「所有人」，部署後複製 <code>/exec</code> 網址貼入上方欄位即可！</li>
+          </ol>
+        </div>
+
+        <div>
+          <div class="code-preview-header">
+            <span class="chips-label" style="margin: 0;">google-apps-script/Code.gs</span>
+            <button type="button" id="copyGasCodeBtn" class="btn btn-secondary btn-sm">複製 Code.gs 程式碼</button>
+          </div>
+          <pre class="code-box" id="gasCodePreview"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toastRegion" class="toast-region" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

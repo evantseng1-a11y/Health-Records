@@ -1,0 +1,18 @@
+{
+  "name": "每日健康紀錄 — 血壓・心跳・血糖",
+  "short_name": "健康紀錄",
+  "description": "每天多筆紀錄血壓、心跳與血糖數值，即時查看趨勢並同步至 Google Sheet",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F7F6F2",
+  "theme_color": "#0F766E",
+  "lang": "zh-TW",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
